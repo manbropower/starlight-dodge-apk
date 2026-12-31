@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>별빛 피하기</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  html,body{width:100%;height:100%;overflow:hidden;background:#070b1a;color:#eef4ff;font-family:-apple-system,BlinkMacSystemFont,'Noto Sans KR','Apple SD Gothic Neo',sans-serif;touch-action:none}
+  canvas{display:block;width:100%;height:100%}
+  .hud{position:fixed;top:0;left:0;right:0;padding:12px 16px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:5}
+  .score-box{background:rgba(12,20,48,0.68);border:1px solid rgba(140,180,255,0.28);border-radius:14px;padding:8px 14px;backdrop-filter:blur(6px)}
+  .label{font-size:11px;color:#9bb6ea;letter-spacing:.03em}
+  .val{font-size:22px;font-weight:800;color:#fff;line-height:1.15}
+  .badges{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+  .badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;display:none}
+  .badge.on{display:inline-flex;align-items:center;gap:4px}
+  .badge.shield{background:rgba(56,189,248,0.22);border:1px solid #38bdf8;color:#7dd3fc}
+  .badge.dbl{background:rgba(250,204,21,0.22);border:1px solid #facc15;color:#fde047}
+  .controls{position:fixed;bottom:16px;left:0;right:0;padding:0 16px;display:flex;justify-content:space-between;align-items:center;z-index:6;pointer-events:none}
+  .ctrl-group{display:flex;gap:12px;pointer-events:auto}
+  .btn{width:64px;height:64px;border-radius:50%;border:1.5px solid rgba(148,184,255,0.4);background:rgba(15,26,64,0.62);color:#e8f0ff;font-size:24px;font-weight:800;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);touch-action:none}
+  .btn:active,.btn.pressed{background:rgba(79,131,255,0.48);transform:scale(0.94)}
+  .btn.dash{width:76px;height:64px;border-radius:20px;font-size:14px;border-color:rgba(250,204,21,0.55);color:#fde047;background:rgba(68,52,12,0.55);position:relative;overflow:hidden}
+  .btn.dash.cool{opacity:0.45}
+  .overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,rgba(28,48,110,0.82),rgba(7,11,26,0.92));z-index:10;text-align:center;padding:24px}
+  .overlay.hide{display:none}
+  .title{font-size:40px;font-weight:900;letter-spacing:-.02em;background:linear-gradient(135deg,#fff,#93c5fd,#fde047);-webkit-background-clip:text;color:transparent;margin-bottom:10px}
+  .sub{font-size:14px;color:#b8cbf2;max-width:300px;line-height:1.6;margin-bottom:22px}
+  .stats{display:flex;gap:14px;margin-bottom:24px}
+  .stat{background:rgba(15,26,64,0.75);border:1px solid rgba(140,180,255,0.28);border-radius:14px;padding:10px 18px;min-width:108px}
+  .start-btn{background:linear-gradient(135deg,#3b82f6,#6366f1);color:#fff;border:none;border-radius:999px;padding:15px 40px;font-size:18px;font-weight:800;box-shadow:0 8px 28px rgba(59,130,246,0.45);cursor:pointer}
+  .start-btn:active{transform:scale(0.96)}
+  .legend{margin-top:20px;font-size:12px;color:#93aedd;line-height:1.8}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="hud">
+  <div class="score-box">
+    <div class="label">점수</div>
+    <div class="val" id="score">0</div>
+    <div class="badges">
+      <span class="badge shield" id="shieldBadge">🛡 보호막</span>
+      <span class="badge dbl" id="dblBadge">×2 보너스 <span id="dblTime"></span></span>
+    </div>
+  </div>
+  <div class="score-box" style="text-align:right">
+    <div class="label">최고</div>
+    <div class="val" id="best">0</div>
+    <div class="label" id="lvText" style="margin-top:4px;color:#7dd3fc">LV.1</div>
+  </div>
+</div>
+
+<div class="controls" id="controls" style="display:none">
+  <div class="ctrl-group">
+    <button class="btn" id="leftBtn" aria-label="왼쪽">◀</button>
+    <button class="btn" id="rightBtn" aria-label="오른쪽">▶</button>
+  </div>
+  <div class="ctrl-group">
+    <button class="btn dash" id="dashBtn" aria-label="대시">대시</button>
+  </div>
+</div>
+
+<div class="overlay" id="menu">
+  <div class="title">별빛 피하기</div>
+  <div class="sub">쏟아지는 운석을 피하고 별빛을 모으세요.<br>화면 드래그 또는 버튼으로 조작할 수 있습니다.</div>
+  <div class="stats">
+    <div class="stat"><div class="label">최고 점수</div><div class="val" id="menuBest">0</div></div>
+    <div class="stat" id="lastBox" style="display:none"><div class="label">방금 점수</div><div class="val" id="lastScore">0</div></div>
+  </div>
+  <button class="start-btn" id="startBtn">게임 시작</button>
+  <div class="legend">⭐ 별 +10 · 🛡 보호막 1회 · ✨ 2배 점수 7초</div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const menuBestEl = document.getElementById('menuBest');
+  const lastBox = document.getElementById('lastBox');
+  const lastScoreEl = document.getElementById('lastScore');
+  const lvEl = document.getElementById('lvText');
+  const shieldBadge = document.getElementById('shieldBadge');
+  const dblBadge = document.getElementById('dblBadge');
+  const dblTime = document.getElementById('dblTime');
+  const menu = document.getElementById('menu');
+  const controls = document.getElementById('controls');
+  const startBtn = document.getElementById('startBtn');
+  const leftBtn = document.getElementById('leftBtn');
+  const rightBtn = document.getElementById('rightBtn');
+  const dashBtn = document.getElementById('dashBtn');
+
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  let best = 0;
+  try { best = parseInt(localStorage.getItem('starlight_dodge_best') || '0', 10) || 0; } catch (e) {}
+  bestEl.textContent = best;
+  menuBestEl.textContent = best;
+
+  let actx = null;
+  function beep(freq, dur, type = 'sine', vol = 0.08) {
+    try {
+      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = actx.createOscillator();
+      const g = actx.createGain();
+      o.type = type;
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(vol, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
+      o.connect(g);
+      g.connect(actx.destination);
+      o.start();
+      o.stop(actx.currentTime + dur);
+    } catch (e) {}
+  }
+
+  const bgStars = Array.from({ length: 70 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    r: 0.8 + Math.random() * 1.8,
+    s: 0.02 + Math.random() * 0.08,
+    a: 0.35 + Math.random() * 0.6
+  }));
+
+  const state = {
+    playing: false,
+    score: 0,
+    time: 0,
+    level: 1,
+    spawnTimer: 0,
+    itemTimer: 0,
+    dblLeft: 0,
+    shake: 0,
+    dashCool: 0,
+    dashTimer: 0,
+    dir: 0,
+    lastMoveDir: 1,
+    dragging: false,
+    dragX: 0
+  };
+
+  const player = { x: W / 2, y: H - 120, r: 17, shield: false };
+  let meteors = [];
+  let items = [];
+  let particles = [];
+  let floats = [];
+
+  function spawnParticles(x, y, color, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 60 + Math.random() * 180;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+        r: 2 + Math.random() * 3.5,
+        color
+      });
+    }
+  }
+
+  function addFloat(x, y, text, color) {
+    floats.push({ x, y, text, color, life: 0.75 });
+  }
+
+  function resetGame() {
+    state.playing = true;
+    state.score = 0;
+    state.time = 0;
+    state.level = 1;
+    state.spawnTimer = 0.25;
+    state.itemTimer = 2.4;
+    state.dblLeft = 0;
+    state.shake = 0;
+    state.dashCool = 0;
+    state.dashTimer = 0;
+    state.dir = 0;
+    player.x = W / 2;
+    player.y = Math.max(H - 135, H * 0.76);
+    player.shield = false;
+    meteors = [];
+    items = [];
+    particles = [];
+    floats = [];
+    updateHud();
+    menu.classList.add('hide');
+    controls.style.display = 'flex';
+  }
+
+  function gameOver() {
+    state.playing = false;
+    state.shake = 12;
+    spawnParticles(player.x, player.y, '#fb7185', 28);
+    beep(160, 0.28, 'sawtooth', 0.12);
+    const finalScore = Math.floor(state.score);
+    if (finalScore > best) {
+      best = finalScore;
+      try { localStorage.setItem('starlight_dodge_best', String(best)); } catch (e) {}
+    }
+    bestEl.textContent = best;
+    menuBestEl.textContent = best;
+    lastScoreEl.textContent = finalScore;
+    lastBox.style.display = 'block';
+    startBtn.textContent = '다시 도전';
+    controls.style.display = 'none';
+    setTimeout(() => menu.classList.remove('hide'), 380);
+  }
+
+  function triggerDash() {
+    if (!state.playing || state.dashCool > 0) return;
+    state.dashTimer = 0.16;
+    state.dashCool = 2.2;
+    const d = state.dir !== 0 ? state.dir : state.lastMoveDir;
+    player.x = Math.max(24, Math.min(W - 24, player.x + d * 95));
+    spawnParticles(player.x, player.y, '#fde047', 12);
+    beep(540, 0.09, 'triangle', 0.09);
+  }
+
+  function updateHud() {
+    scoreEl.textContent = Math.floor(state.score);
+    lvEl.textContent = 'LV.' + state.level;
+    shieldBadge.classList.toggle('on', player.shield);
+    dblBadge.classList.toggle('on', state.dblLeft > 0);
+    if (state.dblLeft > 0) dblTime.textContent = state.dblLeft.toFixed(1) + 's';
+    dashBtn.classList.toggle('cool', state.dashCool > 0);
+    dashBtn.textContent = state.dashCool > 0 ? state.dashCool.toFixed(1) + 's' : '대시';
+  }
+
+  startBtn.addEventListener('click', () => { beep(440, 0.08); resetGame(); });
+
+  function bindHold(el, d) {
+    const on = (e) => { e.preventDefault(); state.dir = d; state.lastMoveDir = d; el.classList.add('pressed'); };
+    const off = (e) => { e.preventDefault(); if (state.dir === d) state.dir = 0; el.classList.remove('pressed'); };
+    el.addEventListener('pointerdown', on);
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+    el.addEventListener('pointerleave', off);
+  }
+  bindHold(leftBtn, -1);
+  bindHold(rightBtn, 1);
+  dashBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerDash(); });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!state.playing) return;
+    state.dragging = true;
+    state.dragX = e.clientX;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!state.playing || !state.dragging) return;
+    const dx = e.clientX - state.dragX;
+    if (Math.abs(dx) > 1) state.lastMoveDir = dx > 0 ? 1 : -1;
+    player.x = Math.max(24, Math.min(W - 24, player.x + dx));
+    state.dragX = e.clientX;
+  });
+  window.addEventListener('pointerup', () => { state.dragging = false; });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'a') { state.dir = -1; state.lastMoveDir = -1; }
+    if (e.key === 'ArrowRight' || e.key === 'd') { state.dir = 1; state.lastMoveDir = 1; }
+    if (e.key === ' ') triggerDash();
+  });
+  window.addEventListener('keyup', (e) => {
+    if ((e.key === 'ArrowLeft' || e.key === 'a') && state.dir === -1) state.dir = 0;
+    if ((e.key === 'ArrowRight' || e.key === 'd') && state.dir === 1) state.dir = 0;
+  });
+
+  function spawnMeteor() {
+    const r = 13 + Math.random() * (14 + Math.min(state.level, 8));
+    const speed = 180 + state.level * 28 + Math.random() * 110;
+    meteors.push({
+      x: r + Math.random() * Math.max(20, W - r * 2),
+      y: -r - 20,
+      r,
+      vx: (Math.random() - 0.5) * (30 + state.level * 6),
+      vy: speed,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 4
+    });
+  }
+
+  function spawnItem() {
+    const roll = Math.random();
+    const kind = roll < 0.65 ? 'star' : roll < 0.84 ? 'shield' : 'dbl';
+    items.push({
+      kind,
+      x: 28 + Math.random() * Math.max(20, W - 56),
+      y: -24,
+      r: 15,
+      vy: 150 + Math.random() * 60,
+      pulse: Math.random() * 6
+    });
+  }
+
+  let prev = performance.now();
+  function loop(now) {
+    const dt = Math.min((now - prev) / 1000, 0.05);
+    prev = now;
+
+    ctx.save();
+    if (state.shake > 0) {
+      ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+      state.shake = Math.max(0, state.shake - dt * 32);
+    }
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#070b1a');
+    grad.addColorStop(0.55, '#0f1b3f');
+    grad.addColorStop(1, '#1a214a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    for (const s of bgStars) {
+      s.y += s.s * dt * (state.playing ? 1 + state.level * 0.1 : 0.45);
+      if (s.y > 1) { s.y = 0; s.x = Math.random(); }
+      ctx.globalAlpha = s.a;
+      ctx.fillStyle = '#dbeafe';
+      ctx.beginPath();
+      ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    if (state.playing) {
+      state.time += dt;
+      state.level = 1 + Math.floor(state.time / 12);
+      const mult = state.dblLeft > 0 ? 2 : 1;
+      state.score += dt * 4 * mult;
+      if (state.dblLeft > 0) state.dblLeft = Math.max(0, state.dblLeft - dt);
+      if (state.dashCool > 0) state.dashCool = Math.max(0, state.dashCool - dt);
+      if (state.dashTimer > 0) state.dashTimer = Math.max(0, state.dashTimer - dt);
+
+      const moveSpd = 340;
+      player.x = Math.max(24, Math.min(W - 24, player.x + state.dir * moveSpd * dt));
+      player.y = Math.max(H - 135, H * 0.76);
+
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        spawnMeteor();
+        state.spawnTimer = Math.max(0.24, 0.9 - state.level * 0.065) * (0.75 + Math.random() * 0.45);
+      }
+
+      state.itemTimer -= dt;
+      if (state.itemTimer <= 0) {
+        spawnItem();
+        state.itemTimer = 2.0 + Math.random() * 1.8;
+      }
+
+      for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i];
+        m.x += m.vx * dt;
+        m.y += m.vy * dt;
+        m.rot += m.vrot * dt;
+        if (m.y > H + m.r + 30) { meteors.splice(i, 1); continue; }
+        const dx = m.x - player.x, dy = m.y - player.y;
+        if (dx * dx + dy * dy < (m.r * 0.82 + player.r * 0.8) ** 2) {
+          meteors.splice(i, 1);
+          if (state.dashTimer > 0) continue;
+          if (player.shield) {
+            player.shield = false;
+            state.shake = 7;
+            spawnParticles(player.x, player.y, '#38bdf8', 18);
+            addFloat(player.x, player.y - 24, '보호막 방어!', '#7dd3fc');
+            beep(320, 0.14, 'square', 0.08);
+          } else {
+            gameOver();
+            break;
+          }
+        }
+      }
+
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        it.y += it.vy * dt;
+        it.pulse += dt * 5;
+        if (it.y > H + 30) { items.splice(i, 1); continue; }
+        const dx = it.x - player.x, dy = it.y - player.y;
+        if (dx * dx + dy * dy < (it.r + player.r + 6) ** 2) {
+          items.splice(i, 1);
+          if (it.kind === 'star') {
+            const pts = 10 * (state.dblLeft > 0 ? 2 : 1);
+            state.score += pts;
+            spawnParticles(it.x, it.y, '#fde047', 10);
+            addFloat(it.x, it.y - 16, '+' + pts, '#fde047');
+            beep(720, 0.08, 'sine', 0.08);
+          } else if (it.kind === 'shield') {
+            player.shield = true;
+            spawnParticles(it.x, it.y, '#38bdf8', 14);
+            addFloat(it.x, it.y - 16, '보호막!', '#7dd3fc');
+            beep(520, 0.12, 'triangle', 0.09);
+          } else {
+            state.dblLeft = 7.0;
+            spawnParticles(it.x, it.y, '#f59e0b', 14);
+            addFloat(it.x, it.y - 16, '2배 점수!', '#fde047');
+            beep(880, 0.14, 'triangle', 0.09);
+          }
+        }
+      }
+
+      updateHud();
+    }
+
+    for (const it of items) {
+      const s = 1 + Math.sin(it.pulse) * 0.12;
+      ctx.save();
+      ctx.translate(it.x, it.y);
+      ctx.scale(s, s);
+      ctx.font = '24px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (it.kind === 'star') {
+        ctx.shadowColor = '#fde047'; ctx.shadowBlur = 14; ctx.fillText('⭐', 0, 0);
+      } else if (it.kind === 'shield') {
+        ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 14; ctx.fillText('🛡', 0, 0);
+      } else {
+        ctx.shadowColor = '#f59e0b'; ctx.shadowBlur = 14; ctx.fillText('✨', 0, 0);
+      }
+      ctx.restore();
+    }
+
+    for (const m of meteors) {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(m.rot);
+      const mg = ctx.createRadialGradient(-m.r * 0.25, -m.r * 0.25, m.r * 0.15, 0, 0, m.r);
+      mg.addColorStop(0, '#fb923c');
+      mg.addColorStop(0.55, '#9f1239');
+      mg.addColorStop(1, '#3b0764');
+      ctx.fillStyle = mg;
+      ctx.shadowColor = '#fb7185';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      for (let k = 0; k < 7; k++) {
+        const ang = (k / 7) * Math.PI * 2;
+        const rad = m.r * (0.86 + (k % 2 === 0 ? 0.14 : -0.05));
+        if (k === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (state.playing) {
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      if (player.shield) {
+        ctx.strokeStyle = 'rgba(56,189,248,0.85)';
+        ctx.lineWidth = 3;
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(0, 0, player.r + 9, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(-6, 12);
+      ctx.lineTo(0, 22 + Math.random() * 8);
+      ctx.lineTo(6, 12);
+      ctx.closePath();
+      ctx.fill();
+
+      const pg = ctx.createLinearGradient(0, -18, 0, 14);
+      pg.addColorStop(0, '#e0f2fe');
+      pg.addColorStop(1, '#3b82f6');
+      ctx.fillStyle = pg;
+      ctx.shadowColor = '#60a5fa';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(0, -20);
+      ctx.lineTo(15, 13);
+      ctx.lineTo(0, 7);
+      ctx.lineTo(-15, 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (let i = floats.length - 1; i >= 0; i--) {
+      const f = floats[i];
+      f.y -= 44 * dt;
+      f.life -= dt;
+      if (f.life <= 0) { floats.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.max(0, f.life / 0.75);
+      ctx.font = 'bold 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
